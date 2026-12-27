@@ -1,5 +1,6 @@
-"""Local clinic API and production Next.js export, served on the same origin."""
+"""Personal assistant, clinic API and production Next.js export, served on the same origin."""
 
+import json
 import os
 from dataclasses import asdict
 from datetime import date
@@ -15,14 +16,16 @@ from pypdf.errors import PyPdfError
 from starlette.middleware.cors import CORSMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+import assistant_api
 import backend
 import clinic
 import labs
-from rag.indexer import ROOT, fingerprint, load_store
+from rag.indexer import DATA, ROOT, Passage, Store, encode, fingerprint, load_store
 from utils.pdf_utils import extract_text_from_pdf
 
 app = FastAPI(title="DiagnoSense", version="3.0")
 app.include_router(clinic.router)
+app.include_router(assistant_api.router)
 app.add_middleware(
     TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "testserver"]
 )
@@ -213,6 +216,35 @@ def sample_results(version):
 @app.get("/api/examples")
 def examples():
     return sample_results(fingerprint())
+
+
+@lru_cache(maxsize=1)
+def personal_store(notes):
+    # Keep clinic-only documents and the demo handbook out of the public assistant.
+    docs = [
+        Passage("MedlinePlus summary | " + d["title"], d["text"], d["url"])
+        for blob in notes
+        for d in json.loads(blob)
+    ]
+    return Store(docs, encode([doc.text for doc in docs]))
+
+
+@app.post("/api/assistant/ask")
+def personal_assistant(request: assistant_api.Request):
+    def local(query):
+        with lock:
+            notes = tuple(
+                (DATA / name).read_bytes()
+                for name in ("lab_notes.json", "personal_notes.json")
+            )
+            return [
+                asdict(hit.passage)
+                for hit in backend.analyze(
+                    personal_store(notes), query, "symptoms", linked=True
+                ).hits
+            ]
+
+    return assistant_api.respond(request, local)
 
 
 site = ROOT / "frontend" / "out"

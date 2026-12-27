@@ -52,7 +52,8 @@ export type Library = { sources: Source[]; cloud: boolean; model: string };
 export const titleOf = (s: Source) =>
   s.url ? s.source.split(" | ")[1] : s.text.split(" – ")[0];
 export const url = (name: string) =>
-  (process.env.NODE_ENV === "development" ? "http://127.0.0.1:8000" : "") +
+  (process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") ||
+    (process.env.NODE_ENV === "development" ? "http://127.0.0.1:8000" : "")) +
   "/api/" +
   name;
 let identity = "guest";

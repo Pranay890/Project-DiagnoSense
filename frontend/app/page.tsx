@@ -1,706 +1,588 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import "@fontsource-variable/inter";
+import "@fontsource/barlow-condensed/latin-300.css";
+import Lenis from "lenis";
+import "lenis/dist/lenis.css";
+import "./home.css";
+import "./assistant.css";
+import { useState, useEffect, lazy, Suspense } from "react";
 import {
-  LayoutDashboard,
-  FileText,
-  Stethoscope,
-  History,
-  BookOpen,
-  Bookmark,
-  Settings2,
-  CircleHelp,
-  PanelLeft,
-  Search,
-  ChevronRight,
-  ArrowRight,
-  CalendarDays,
-  Upload,
-  X,
-  Menu,
-  ShieldCheck,
-  Droplets,
-  Activity,
-  FlaskConical,
-  ClipboardList,
-  ChevronsUpDown,
-  Layers3,
   Plus,
   ArrowUpRight,
-  type LucideIcon,
+  ArrowRight,
+  ChevronDown,
+  Menu,
+  X,
+  FileText,
+  MessagesSquare,
+  Stethoscope,
+  BookOpen,
+  Globe2,
+  Hospital,
+  Microscope,
+  ShieldCheck,
 } from "lucide-react";
-import {
-  Entry,
-  Library,
-  Page,
-  Source,
-  request,
-  samples,
-  titleOf,
-  when,
-} from "./model";
-import { Analysis, Results, SourceView } from "./analysis";
-import { Queue, Review } from "./review";
-import { Compare } from "./comparison";
-import { Account } from "./account";
-import { Member, setIdentity } from "./model";
-import "./clinic.css";
-import { Doctor, Spark } from "./visuals";
+import Heart from "./Heart";
+import type { Task } from "./Assistant";
+const Assistant = lazy(() => import("./Assistant"));
 
-const nav: [Page, LucideIcon][] = [
-  ["Dashboard", LayoutDashboard],
-  ["Report analysis", FileText],
-  ["Symptom review", Stethoscope],
-  ["History", History],
-  ["Compare", Activity],
-  ["Review queue", ClipboardList],
-  ["Reference library", BookOpen],
-  ["Saved", Bookmark],
-  ["Settings", Settings2],
-  ["Help", CircleHelp],
+const modes = ["Reports", "Symptoms", "Ask AI"] as const;
+const icon = [FileText, Stethoscope, MessagesSquare];
+const sample = [
+  [
+    "Hemoglobin",
+    "13.4 g/dL",
+    "12.0–16.0",
+    "Hemoglobin is a protein in red blood cells that carries oxygen. This example falls inside the range printed on this report.",
+    "Complete blood count",
+    "complete-blood-count-cbc",
+  ],
+  [
+    "HbA1c",
+    "5.3%",
+    "4.0–5.6",
+    "A1C gives a picture of average blood glucose over roughly two to three months. The printed range belongs to this sample lab.",
+    "Hemoglobin A1C",
+    "hemoglobin-a1c-hba1c-test",
+  ],
+  [
+    "TSH",
+    "2.1 mIU/L",
+    "0.4–4.0",
+    "TSH helps clinicians check thyroid function. The number on its own cannot tell you what caused a change.",
+    "Thyroid function",
+    "tsh-thyroid-stimulating-hormone-test",
+  ],
 ];
-const blank: Library = { sources: [], model: "", cloud: false };
-type Modal = Entry | Source | "search" | null;
-
-export default function Workspace() {
-  const [user, setUser] = useState<Member | null>(null);
-  const [page, setPage] = useState<Page>("Dashboard"),
-    [fold, setFold] = useState(false),
-    [menu, setMenu] = useState(false);
-  const [lib, setLib] = useState<Library>(blank),
-    [examples, setExamples] = useState<Entry[]>([]),
-    [session, setSession] = useState<Entry[]>([]);
-  const [saved, setSaved] = useState<string[]>([]),
-    [demo, setDemo] = useState(true),
-    [error, setError] = useState("");
-  const [modal, setModal] = useState<Modal>(null),
-    [query, setQuery] = useState(""),
-    [filter, setFilter] = useState("all");
-  const [globalQuery, setGlobalQuery] = useState("");
-  const [now, setNow] = useState<Date | null>(null),
-    [ready, setReady] = useState(false);
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    setNow(new Date());
-    const tick = setInterval(() => setNow(new Date()), 60000);
-    let active = true;
-    request<Member | null>("me")
-      .then(async (account) => {
-        if (!active) return;
-        setIdentity(account);
-        setUser(account);
-        if (account) {
-          setDemo(false);
-          const state = await request<{ records: Entry[]; saved: string[] }>(
-            "history",
-          );
-          if (active) {
-            setSession(state.records);
-            setSaved(state.saved);
-          }
-        } else {
-          const list = await request<Entry[]>("examples");
-          if (active) setExamples(samples(list));
-        }
-      })
-      .catch(() => setError("Workspace unavailable."))
-      .finally(() => setReady(true));
-    request<Library>("library")
-      .then((x) => {
-        if (active) setLib(x);
-      })
-      .catch(() => setError("The reference service is offline."));
-    const hotkey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
-        e.preventDefault();
-        setGlobalQuery("");
-        setModal("search");
-      }
-      if (e.key === "Escape") setMenu(false);
-    };
-    window.addEventListener("keydown", hotkey);
-    return () => {
-      active = false;
-      window.removeEventListener("keydown", hotkey);
-      clearInterval(tick);
-    };
-  }, []);
-  useEffect(() => {
-    const el = dialog.current;
-    if (modal && el) {
-      el.showModal();
-      el.scrollTop = 0;
-      if (modal === "search") el.querySelector("input")?.focus();
-    } else el?.close();
-  }, [modal]);
-  async function reload() {
-    try {
-      const state = await request<{ records: Entry[]; saved: string[] }>(
-        "history",
-      );
-      setSession(state.records);
-      setSaved(state.saved);
-      setError("");
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  }
-  function update(item: Entry) {
-    setSession((all) => all.map((r) => (r.id === item.id ? item : r)));
-    setModal(item);
-  }
-  function go(p: Page, f = "all") {
-    if (user && ["History", "Review queue", "Dashboard", "Compare"].includes(p))
-      void reload();
-    setMenu(false);
-    setPage(p);
-    setQuery("");
-    setFilter(f);
-    setModal(null);
-    window.scrollTo(0, 0);
-  }
-  async function toggle(s: Source) {
-    if (user) {
-      try {
-        await request("bookmark", {
-          source: s.text,
-          saved: !saved.includes(s.text),
-        });
-      } catch (e) {
-        setError((e as Error).message);
-        return;
-      }
-    }
-    setSaved((v) =>
-      v.includes(s.text) ? v.filter((x) => x !== s.text) : [...v, s.text],
-    );
-  }
-  const history = [...session, ...(demo ? examples : [])];
-  const searching = modal === "search";
-  const term = searching ? globalQuery : query;
-  const matches = (s: string) =>
-    s.toLowerCase().includes(term.toLowerCase().trim());
-  const filtered = history.filter(
-    (x) =>
-      matches(x.title + " " + (x.subject || "")) &&
-      (searching || filter === "all" || filter === x.kind),
-  );
-  const sources = lib.sources.filter((x) => matches(x.text + " " + x.source));
-  const home = page === "Dashboard";
-  const hr = now?.getHours() ?? 12;
-  const metrics: [string, LucideIcon, string, (e: Entry) => number][] = [
-    ["Reports analyzed", FileText, "teal", (e) => Number(e.kind === "report")],
-    [
-      "Symptom reviews",
-      Stethoscope,
-      "purple",
-      (e) => Number(e.kind === "symptoms"),
-    ],
-    ["Sources retrieved", Layers3, "blue", (e) => e.sources.length],
-  ];
-  const openSearch = () => {
-    setGlobalQuery("");
-    setModal("search");
-  };
-  const sidebar = nav.map(([label, Icon], i) =>
-    !user && (label === "Compare" || label === "Review queue") ? null : (
-      <div key={label} className={label === "Settings" ? "push" : ""}>
-        {i === 0 && <div className="kicker">Workspace</div>}
-        {label === "Reference library" && (
-          <div className="kicker break">Resources</div>
-        )}
-        <button
-          aria-current={page === label ? "page" : undefined}
-          title={label}
-          className="nav"
-          onClick={() => go(label)}
-        >
-          <Icon />
-          <span>{label}</span>
-          {label === "Review queue" && (
-            <b>{session.filter((x) => x.state === "pending").length}</b>
-          )}
-          {label === "Saved" && saved.length > 0 && <b>{saved.length}</b>}
-        </button>
-      </div>
-    ),
-  );
-  const rows = (entries: Entry[]) =>
-    entries.map((item, i) => (
-      <button key={i} className="row" onClick={() => setModal(item)}>
-        <span
-          className={"tile " + (item.kind === "report" ? "teal" : "purple")}
-        >
-          {item.kind === "report" ? <FileText /> : <Stethoscope />}
-        </span>
-        <span className="rowname">
-          <strong>
-            {item.subject && item.subject + " · "}
-            {item.title}
-          </strong>
-          <small>
-            {item.kind === "report" ? "Report analysis" : "Symptom review"}
-            {item.state && " · " + item.state}
-            {!home && item.sample ? " · Sample" : ""}
-          </small>
-        </span>
-        <span className="count">
-          <BookOpen />
-          {item.sources.length}{" "}
-          {item.sources.length === 1 ? "source" : "sources"}
-        </span>
-        <span className="time">{when(item.date)}</span>
-        <ChevronRight className="arrow" />
-      </button>
-    ));
-  const refs = (list: Source[]) =>
-    list.map((doc, i) => {
-      const pos = lib.sources.indexOf(doc);
-      const Icon =
-        [Droplets, Activity, FlaskConical, ClipboardList][pos] || BookOpen;
-      return (
-        <button key={i} className="refrow" onClick={() => setModal(doc)}>
-          <span
-            className={
-              "tile " + (["rose", "blue", "orange", "purple"][pos] || "teal")
-            }
-          >
-            <Icon />
-          </span>
-          <span className="rowname">
-            <strong>{titleOf(doc)}</strong>
-            <small>{doc.url ? "MedlinePlus" : doc.source}</small>
-          </span>
-          <ChevronRight className="arrow" />
-        </button>
-      );
-    });
-  const search = (
-    <label className="query">
-      <Search />
-      <input
-        aria-label="Search by title or keyword"
-        placeholder="Search by title or keyword"
-        value={term}
-        onChange={(e) =>
-          (searching ? setGlobalQuery : setQuery)(e.target.value)
-        }
-      />
-    </label>
-  );
+const sources = [
+  [
+    "MedlinePlus",
+    "Lab tests and health topics",
+    "The local library contains short summaries linked to the original pages. Live search can retrieve additional patient information.",
+    "https://medlineplus.gov/",
+  ],
+  [
+    "World Health Organization",
+    "Public health guidance",
+    "For covered topics, the assistant checks WHO fact sheets and shows the relevant passage when available.",
+    "https://www.who.int/news-room/fact-sheets",
+  ],
+  [
+    "NHS",
+    "Symptom information",
+    "Selected NHS pages offer patient information. Local services and emergency numbers vary by country.",
+    "https://www.nhs.uk/symptoms/",
+  ],
+  [
+    "Cleveland Clinic",
+    "Patient education",
+    "Selected health library articles provide context on common symptoms. Open the linked passage to see what was used.",
+    "https://my.clevelandclinic.org/health",
+  ],
+  [
+    "PubMed",
+    "Published medical research",
+    "Searches for relevant review articles. A study may apply to a particular population. Indexing does not imply endorsement.",
+    "https://pubmed.ncbi.nlm.nih.gov/",
+  ],
+];
+const questions = [
+  [
+    "Can I use my own report?",
+    "Use fictional data only in this local demonstration. You can paste text or upload a text PDF, JPEG or PNG. Confirm the extracted text, units and ranges before analyzing. A scanned PDF needs to be exported as an image.",
+  ],
+  [
+    "Where does my information go?",
+    "The personal assistant processes files on this computer and does not save them in the clinic database. Live search sends predefined medical topics to external research providers. Enabling Gemini sends your submitted text, included context and evidence to Google. Image transcription sends the image too. Provider retention terms apply.",
+  ],
+  [
+    "What happens if there isn’t enough evidence?",
+    "You’ll see when a search fails or a source is missing. An answer that fails citation checks is withheld. You can inspect the retrieved passages and bring your questions to a clinician.",
+  ],
+  [
+    "Can DiagnoSense diagnose me?",
+    "No. This educational demo can make health information easier to read. It cannot diagnose, prescribe or assess emergencies. For a possible emergency, contact your local emergency service immediately.",
+  ],
+];
+function Brand() {
   return (
-    <div
-      className={"shell" + (fold ? " folded" : "") + (menu ? " opened" : "")}
-    >
-      {menu && (
-        <button
-          className="shade"
-          aria-label="Close menu"
-          onClick={() => setMenu(false)}
-        />
-      )}
-      <aside>
-        <button
-          className="brand"
-          onClick={() => go("Dashboard")}
-          aria-label="DiagnoSense home"
-        >
-          <span className="logo" />
-          <span>
-            Diagno<span>Sense</span>
-          </span>
-        </button>
-        <nav>{sidebar}</nav>
-        <button
-          className="profile"
-          onClick={() => go("Settings")}
-          title="Clinic profile"
-        >
-          <Doctor />
-          <span>
-            {user?.name || "Dr. Arjun Mehta"}
-            <small>{user?.role || "Demo clinician"}</small>
-          </span>
-          <ChevronsUpDown />
-        </button>
-      </aside>
-      <div className="shellmain">
-        <header>
-          <button
-            className="icon desk"
-            aria-label="Collapse sidebar"
-            onClick={() => setFold(!fold)}
-          >
-            <PanelLeft />
-          </button>
-          <button
-            className="icon mobile"
-            aria-label="Open menu"
-            onClick={() => setMenu(true)}
-          >
-            <Menu />
-          </button>
-          <i />
-          <strong>{page}</strong>
-          <button
-            className="searchbar"
-            onClick={openSearch}
-            aria-label="Search workspace"
-          >
-            <Search />
-            <span>Search workspace</span>
-            <kbd>Ctrl K</kbd>
-          </button>
-          <button className="status" onClick={() => go("Settings")}>
-            <span className={lib.sources.length ? "online" : ""} />
-            {lib.sources.length
-              ? "System online"
-              : error
-                ? "Offline"
-                : "Connecting"}
-          </button>
-          <button className="access" onClick={() => go("Settings")}>
-            {user ? "Account" : "Sign in"}
-          </button>
-          <i />
-          <button
-            className="icon"
-            title="Help"
-            aria-label="Help"
-            onClick={() => go("Help")}
-          >
-            <CircleHelp />
-          </button>
-        </header>
-        <main>
-          {error && (
-            <div className="notice">
-              {error}{" "}
-              <button className="link" onClick={() => location.reload()}>
-                Reconnect
-              </button>
-            </div>
-          )}
-          {home ? (
-            <>
-              <section className="hero">
-                <div className="date">
-                  <CalendarDays />
-                  {now?.toLocaleDateString("en-US", {
-                    weekday: "long",
-                    month: "long",
-                    day: "numeric",
-                    year: "numeric",
-                  })}
-                </div>
-                <h1>
-                  Good {hr < 12 ? "morning" : hr < 17 ? "afternoon" : "evening"}
-                  , {user?.name || "Dr. Mehta"}
-                </h1>
-                <p>Review reports and symptoms with source-backed insights.</p>
-                <div className="actions">
-                  <button onClick={() => go("Report analysis")}>
-                    <Upload />
-                    Analyze report
-                  </button>
-                  <button onClick={() => go("Symptom review")}>
-                    <Stethoscope />
-                    Review symptoms
-                  </button>
-                </div>
-              </section>
-              {user && (
-                <button
-                  className="clinicstrip"
-                  onClick={() => go("Review queue")}
-                >
-                  <ClipboardList />
-                  <span>
-                    {user.organization} ·{" "}
-                    {session.filter((x) => x.state === "pending").length}{" "}
-                    awaiting review
-                  </span>
-                  <ArrowRight />
-                </button>
-              )}
-              <div className="overview between">
-                <h2>Activity overview</h2>
-                <button onClick={() => go("Settings")} className="demolabel">
-                  {user ? "Clinic" : demo ? "Demo data" : "Session only"}
-                  <span>·</span>Last 14 days
-                </button>
-              </div>
-              <div className="stats">
-                {metrics.map(([label, Icon, tone, value], i) => {
-                  const data = Array(14).fill(0);
-                  history.forEach((x) => {
-                    const age = Math.floor(
-                      ((now?.getTime() || Date.now()) - x.date) / 86400000,
-                    );
-                    if (age < 14) data[13 - Math.max(0, age)] += value(x);
-                  });
-                  return (
-                    <button
-                      className={"card metric " + tone}
-                      key={tone}
-                      onClick={() =>
-                        go("History", ["report", "symptoms", "all"][i])
-                      }
-                    >
-                      <div>
-                        <span className="tile">
-                          <Icon />
-                        </span>
-                        {label}
-                        <ArrowUpRight className="corner" />
-                      </div>
-                      <div>
-                        <b>
-                          {ready || !demo
-                            ? data.reduce((a, b) => a + b, 0)
-                            : "–"}
-                        </b>
-                        <Spark data={data} />
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </>
-          ) : (
-            <div className="between heading">
-              <h1>{page}</h1>
-              {page === "History" && (
-                <button
-                  className="primary"
-                  onClick={() => go("Report analysis")}
-                >
-                  <Plus />
-                  New report
-                </button>
+    <a className="brand" href="#top">
+      <Plus strokeWidth={3} />
+      DiagnoSense
+    </a>
+  );
+}
+const sourceIcons = [BookOpen, Globe2, Stethoscope, Hospital, Microscope];
+function Info({ items }: { items: string[][] }) {
+  return (
+    <div className="info-list">
+      {items.map(([title, description, info, href], i) => {
+        const Icon = sourceIcons[i];
+        return (
+          <details key={title}>
+            <summary>
+              {info && <Icon size={21} />} <span>{title}</span>
+              {info && <small>{description}</small>}
+              <ChevronDown size={18} />
+            </summary>
+            <div>
+              {info || description}{" "}
+              {href && (
+                <a href={href} target="_blank" rel="noreferrer">
+                  Visit source <ArrowUpRight size={14} />
+                </a>
               )}
             </div>
-          )}
-          {(home || page === "History") && (
-            <div className={home ? "columns" : ""}>
-              <section className="card panel">
-                {home ? (
-                  <div className="between paneltitle">
-                    <h2>Recent analyses</h2>
-                    <button className="link" onClick={() => go("History")}>
-                      View all
-                      <ArrowRight />
-                    </button>
-                  </div>
-                ) : (
-                  <div className="controls">
-                    {search}
-                    <select
-                      aria-label="Filter by type"
-                      value={filter}
-                      onChange={(e) => setFilter(e.target.value)}
-                    >
-                      <option value="all">All analyses</option>
-                      <option value="report">Reports</option>
-                      <option value="symptoms">Symptoms</option>
-                    </select>
-                  </div>
-                )}
-                {rows(home ? history.slice(0, 4) : filtered)}
-                {!filtered.length && (
-                  <p className="empty">
-                    {!ready ? "Loading analyses…" : "No analyses found."}
-                  </p>
-                )}
-              </section>
-              {home && (
-                <section className="card panel">
-                  <div className="between paneltitle">
-                    <h2>Reference library</h2>
-                    <button
-                      className="link"
-                      onClick={() => go("Reference library")}
-                    >
-                      Browse
-                      <ArrowRight />
-                    </button>
-                  </div>
-                  {refs(lib.sources.slice(0, 4))}
-                  {!lib.sources.length && (
-                    <p className="empty">
-                      {error ? "Library unavailable" : "Opening library…"}
-                    </p>
-                  )}
-                </section>
-              )}
-            </div>
-          )}
-          {user && page === "Review queue" && (
-            <Queue history={session} open={setModal} reload={reload} />
-          )}
-          {page === "Compare" && <Compare history={session} open={setModal} />}
-          {(page === "Report analysis" || page === "Symptom review") && (
-            <Analysis
-              signed={!!user}
-              key={page}
-              kind={page === "Report analysis" ? "report" : "symptoms"}
-              library={lib}
-              complete={(entry) => {
-                setSession((prev) => [entry, ...prev]);
-                setModal(entry);
-              }}
-            />
-          )}
-          {(page === "Saved" || page === "Reference library") && (
-            <section className="card panel">
-              <div className="controls">{search}</div>
-              {refs(
-                sources.filter(
-                  (s) => page !== "Saved" || saved.includes(s.text),
-                ),
-              )}
-              {!sources.some(
-                (s) => page !== "Saved" || saved.includes(s.text),
-              ) && (
-                <p className="empty">
-                  {page === "Saved" && !saved.length
-                    ? "Bookmark a reference to keep it here."
-                    : "No matching sources."}
-                </p>
-              )}
-            </section>
-          )}
-          {page === "Settings" && (
-            <div className="workgrid">
-              <Account user={user} />
-              <section className="card pad">
-                {!user && (
-                  <>
-                    <h2>Demo workspace</h2>
-                    <p>
-                      Dr. Arjun Mehta is a fictional clinician. Analyses and
-                      bookmarks stay in memory until this tab is refreshed or
-                      closed.
-                    </p>
-                    <label className="check">
-                      <input
-                        type="checkbox"
-                        checked={demo}
-                        onChange={(e) => setDemo(e.target.checked)}
-                      />
-                      Show synthetic activity on the dashboard and in history
-                    </label>
-                    <button
-                      className="example"
-                      disabled={!session.length && !saved.length}
-                      onClick={() => {
-                        if (
-                          confirm("Clear this tab’s analyses and bookmarks?")
-                        ) {
-                          setSession([]);
-                          setSaved([]);
-                        }
-                      }}
-                    >
-                      Clear session data
-                    </button>
-                  </>
-                )}
-                <h3>Reference service</h3>
-                <p>{lib.sources.length} indexed passages · MiniLM and FAISS</p>
-                <p>
-                  {lib.cloud
-                    ? "Gemini available on request · " + lib.model
-                    : "Gemini unavailable"}
-                </p>
-              </section>
-            </div>
-          )}
-          {page === "Help" && (
-            <section className="card pad">
-              <h2>Using DiagnoSense</h2>
-              <h3>1. Choose a sample</h3>
-              <p>
-                Open Report analysis or Symptom review. Pick a sample or type a
-                fictional case. Use a text PDF of up to 20 readable pages. For
-                images, use a JPEG or PNG under 12 megapixels.
-              </p>
-              <h3>2. Review the evidence</h3>
-              <p>
-                Search locally or opt in to Gemini for each form. Cloud mode
-                sends the case and sources to Google, including any uploaded
-                image for transcription. Select a citation to inspect its
-                excerpt.
-              </p>
-              <h3>3. Save useful references</h3>
-              <p>
-                Open a source and select the bookmark. Guest data resets on
-                refresh. Sign in to a clinic to keep your records and bookmarks.
-              </p>
-              <p className="notice">
-                Use fictional data only. The handbook is an unverified sample.
-                This demo cannot diagnose, advise on treatment or assess
-                emergencies.
-              </p>
-            </section>
-          )}
-          <footer>
-            <ShieldCheck /> Educational demo · Use synthetic data only
-          </footer>
-        </main>
-      </div>
-      <dialog
-        ref={dialog}
-        aria-label="Workspace details"
-        onCancel={() => setModal(null)}
-        onClick={(e) => {
-          if (e.target === dialog.current) setModal(null);
-        }}
+          </details>
+        );
+      })}
+    </div>
+  );
+}
+function Globe() {
+  return (
+    <svg className="globe" viewBox="0 0 340 242" fill="none" aria-hidden="true">
+      <defs>
+        <radialGradient id="atmosphere" cx=".34" cy=".32" r=".71">
+          <stop stopColor="#ff9c55" stopOpacity=".34" />
+          <stop offset=".73" stopColor="#f24c00" stopOpacity=".05" />
+          <stop offset="1" stopColor="#ff8136" stopOpacity=".6" />
+        </radialGradient>
+        <pattern id="points" width="5" height="5" patternUnits="userSpaceOnUse">
+          <circle cx="2" cy="2" r=".95" fill="#ffad72" />
+        </pattern>
+      </defs>
+      <g
+        transform="translate(162 121) rotate(16)"
+        stroke="#ff965d"
+        strokeWidth=".65"
       >
-        <div className="dialogbody">
-          <button
-            className="icon close"
-            aria-label="Close"
-            onClick={() => setModal(null)}
-          >
-            <X />
-          </button>
-          {modal === "search" ? (
-            <>
-              <h2>Search workspace</h2>
-              {search}
-              <h3>Analyses</h3>
-              {rows(filtered.slice(0, 5))}
-              <h3>References</h3>
-              {refs(sources.slice(0, 8))}
-              {!filtered.length && !sources.length && <p>No results found.</p>}
-            </>
-          ) : (
-            modal &&
-            ("kind" in modal ? (
+        <circle r="102" fill="url(#atmosphere)" />
+        <g opacity=".52">
+          {[23, 45, 65, 82, 95].map((r) => (
+            <ellipse key={r} rx={r} ry="102" />
+          ))}
+          {[-86, -64, -34, 0, 34, 64, 86].map((y) => (
+            <ellipse
+              key={y}
+              cy={y}
+              rx={Math.sqrt(10404 - y * y)}
+              ry={10 * (1 - Math.abs(y) / 104)}
+            />
+          ))}
+        </g>
+        <path
+          fill="url(#points)"
+          stroke="none"
+          d="M-95 -28L-78 -60 -48 -82 -10 -65 -28 -56 -13 -39 -40 -22 -45 -1 -26 8 -10 0 12 13 -2 44 -15 75 -28 85 -32 47 -49 28 -47 12 -66 -8 -76 -32ZM1 -79L32 -88 45 -73 29 -51 22 -33 8 -61ZM45 -40L77 -54 93 -32 82 -19 58 -25 49 -10 68 -9 90 17 77 55 62 64 58 32 31 22 30 1 45 -12 38 -28Z"
+        />
+      </g>
+      <g transform="translate(162 121) rotate(-19)">
+        <ellipse rx="161" ry="38" stroke="#ff955b" strokeOpacity=".56" />
+        <ellipse
+          className="satellite"
+          rx="161"
+          ry="38"
+          pathLength="100"
+          stroke="#fff3df"
+          strokeWidth="3"
+          strokeLinecap="round"
+          strokeDasharray=".28 36 .28 63.44"
+        />
+      </g>
+      <path
+        d="M92 62Q150 0 225 105Q183 67 128 143Q131 93 92 62"
+        stroke="#ffbc86"
+        strokeWidth=".9"
+      />
+      {[
+        [92, 62],
+        [225, 105],
+        [128, 143],
+      ].map(([x, y]) => (
+        <circle
+          key={x}
+          cx={x}
+          cy={y}
+          r="4"
+          stroke="#ff6200"
+          fill="white"
+          strokeWidth="2"
+        />
+      ))}
+    </svg>
+  );
+}
+function Example({ open }: { open: (task: Task, sample?: boolean) => void }) {
+  const [mode, set] = useState(0),
+    [row, choose] = useState(0);
+  const [test, value, , description, title, path] = sample[row];
+  return (
+    <section id="features" className="feature wrap">
+      <div className="feature-head">
+        <div>
+          <h2>What DiagnoSense can do</h2>
+          <p>Explore a fictional example, then try the assistant.</p>
+        </div>
+        <div className="switch" role="group" aria-label="Preview a feature">
+          {modes.map((m, i) => {
+            const Icon = icon[i];
+            return (
+              <button key={m} aria-pressed={i === mode} onClick={() => set(i)}>
+                <Icon size={17} />
+                {m}
+              </button>
+            );
+          })}
+          <i style={{ transform: "translateX(" + 100 * mode + "%)" }} />
+        </div>
+      </div>
+      <div className="stage">
+        <div className="example" key={mode}>
+          <div className="paper">
+            {mode === 0 ? (
               <>
-                <Results entry={modal} saved={saved} toggle={toggle} />
-                {user && modal.id && (
-                  <Review
-                    key={modal.id + "-" + modal.version}
-                    item={modal}
-                    user={user}
-                    update={update}
-                  />
-                )}
+                <div className="stamp">
+                  <FileText size={17} />
+                  Sample lab report
+                </div>
+                <div className="sample-line labels">
+                  <span>Test</span>
+                  <span>Result</span>
+                  <span>Range</span>
+                </div>
+                {sample.map(([name, v, range], i) => (
+                  <button
+                    className="sample-line"
+                    key={name}
+                    aria-pressed={row === i}
+                    onClick={() => choose(i)}
+                  >
+                    <strong>{name}</strong>
+                    <span>{v}</span>
+                    <span>{range}</span>
+                  </button>
+                ))}
               </>
             ) : (
               <>
-                <small>Reference library</small>
-                <SourceView
-                  doc={modal}
-                  saved={saved.includes(modal.text)}
-                  toggle={() => toggle(modal)}
-                />
+                <div className="stamp">
+                  {mode === 1 ? (
+                    <Stethoscope size={17} />
+                  ) : (
+                    <MessagesSquare size={17} />
+                  )}
+                  Sample conversation
+                </div>
+                <p className="bubble">
+                  {mode === 1
+                    ? "I’ve had a headache since yesterday."
+                    : "What does this test measure?"}
+                </p>
+                <p className="reply">
+                  {mode === 1
+                    ? "How intense is the pain, and did it come on suddenly or gradually?"
+                    : "Your sample includes hemoglobin, HbA1c and TSH. Which result would you like to explore?"}
+                </p>
               </>
-            ))
-          )}
+            )}
+          </div>
+          <div className="sample-copy" key={row}>
+            <h3>
+              {mode === 0
+                ? test + " · " + value
+                : mode === 1
+                  ? "Describe what changed"
+                  : "Continue from a report"}
+            </h3>
+            <p>
+              {mode === 1
+                ? "Describe the timing, severity and any other symptoms. Get questions to discuss with a clinician and see where the information comes from."
+                : mode === 2
+                  ? "Keep the report in context or start fresh. Ask what a term means and open the supporting source alongside the answer."
+                  : description}
+            </p>
+            {mode === 0 && (
+              <details>
+                <summary>
+                  <BookOpen size={15} />
+                  MedlinePlus · {title}
+                  <ChevronDown size={15} />
+                </summary>
+                <p>
+                  Local summary based on{" "}
+                  <a
+                    href={"https://medlineplus.gov/lab-tests/" + path + "/"}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {title} ↗
+                  </a>
+                  . Ask your clinician which range applies to you.
+                </p>
+              </details>
+            )}
+            <button
+              className="solid"
+              onClick={() =>
+                open((["report", "symptoms", "chat"] as const)[mode], true)
+              }
+            >
+              Try a sample <ArrowRight size={16} />
+            </button>
+          </div>
         </div>
-      </dialog>
-    </div>
+      </div>
+    </section>
+  );
+}
+
+export default function Home() {
+  const [task, setTask] = useState<{ kind: Task; sample: boolean } | null>(
+    null,
+  );
+  const [menu, toggle] = useState(false),
+    [compact, setCompact] = useState(false),
+    [active, setActive] = useState("");
+
+  function open(kind: Task, sample = false) {
+    toggle(false);
+    setTask({ kind, sample });
+  }
+  useEffect(() => {
+    if (task) return;
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+    let scroll: Lenis | undefined;
+    function sync() {
+      scroll?.destroy();
+      scroll = reduced.matches
+        ? undefined
+        : new Lenis({
+            autoRaf: true,
+            lerp: 0.125,
+            anchors: true,
+            syncTouch: false,
+          });
+    }
+    sync();
+    reduced.addEventListener("change", sync);
+    return () => {
+      reduced.removeEventListener("change", sync);
+      scroll?.destroy();
+    };
+  }, [task]);
+  useEffect(() => {
+    const hero = document.getElementById("top")!;
+    const appear = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries)
+          if (entry.isIntersecting) {
+            entry.target.classList.add("reveal");
+            appear.unobserve(entry.target);
+          }
+      },
+      { threshold: 0.08 },
+    );
+    document
+      .querySelectorAll(".stage, .info")
+      .forEach((el) => appear.observe(el));
+    const sections = ["features", "sources", "faq"].map((id) =>
+      document.getElementById(id)!,
+    );
+    let threshold = 0,
+      offsets: number[] = [];
+    let current = "",
+      condensed = false;
+    function update() {
+      const y = scrollY;
+      const next = y > threshold;
+      if (next !== condensed) {
+        condensed = next;
+        setCompact(next);
+      }
+      let section = "";
+      offsets.forEach((top, i) => {
+        if (y >= top - 150) section = sections[i].id;
+      });
+      if (section !== current) {
+        current = section;
+        setActive(current);
+      }
+    }
+    function measure() {
+      threshold = hero.offsetHeight * 0.54;
+      offsets = sections.map((el) => {
+        let top = 0;
+        for (
+          let parent: HTMLElement | null = el;
+          parent;
+          parent = parent.offsetParent as HTMLElement | null
+        )
+          top += parent.offsetTop;
+        return top;
+      });
+      update();
+    }
+    function close(e: KeyboardEvent) {
+      if (e.key === "Escape") toggle(false);
+    }
+    const sizes = new ResizeObserver(measure);
+    [hero, ...sections].forEach((el) => sizes.observe(el));
+    measure();
+    addEventListener("scroll", update, { passive: true });
+    addEventListener("keydown", close);
+    return () => {
+      appear.disconnect();
+      removeEventListener("scroll", update);
+      sizes.disconnect();
+      removeEventListener("keydown", close);
+    };
+  }, []);
+  return (
+    <main className="sense">
+      <header
+        className={
+          "navigation" + (compact ? " compact" : "") + (menu ? " expanded" : "")
+        }
+      >
+        <div>
+          <Brand />
+          <nav id="links" onClick={() => toggle(false)}>
+            <button onClick={() => open("report")}>Reports</button>
+            <button onClick={() => open("symptoms")}>Symptoms</button>
+            <button onClick={() => open("chat")}>Ask AI</button>
+            {compact && (
+              <a
+                aria-current={active === "features" ? "location" : undefined}
+                href="#features"
+              >
+                Features
+              </a>
+            )}
+            <a
+              aria-current={active === "sources" ? "location" : undefined}
+              href="#sources"
+            >
+              Our sources
+            </a>
+            {compact && (
+              <a
+                aria-current={active === "faq" ? "location" : undefined}
+                href="#faq"
+              >
+                FAQ
+              </a>
+            )}
+          </nav>
+          <a className="login" title="Clinic account" href="/clinic/#account">
+            Sign in <ArrowUpRight size={17} />
+          </a>
+          <button
+            className="burger"
+            aria-label="Menu"
+            aria-controls="links"
+            aria-expanded={menu}
+            onClick={() => toggle(!menu)}
+          >
+            {menu ? <X /> : <Menu />}
+          </button>
+        </div>
+      </header>
+      <section className="hero" id="top">
+        <div className="marks" aria-hidden="true">
+          <Plus />
+          <Plus />
+          <Plus />
+          <Plus />
+        </div>
+        <h1 aria-label="Curiosity meets clarity">
+          <span>Curiosity</span>
+          <i>meets</i>
+          <span>Clarity</span>
+        </h1>
+        <div className="orbit" aria-hidden="true" />
+        <Heart />
+        <div className="hero-bottom">
+          <div>
+            <p>Understand your reports.</p>
+            <button className="solid" onClick={() => open("report")}>
+              <FileText size={19} /> Analyze a report <ArrowUpRight size={18} />
+            </button>
+          </div>
+          <svg
+            className="pulse"
+            viewBox="0 0 600 72"
+            fill="none"
+            aria-hidden="true"
+          >
+            <path
+              id="beat"
+              pathLength="100"
+              d="M0 38H212 Q219 38 225 32 T239 38H265L276 46 289 3 303 68 316 26 327 38H352 Q365 15 379 38H600"
+            />
+            <use href="#beat" />
+          </svg>
+          <div>
+            <p>Explore your symptoms.</p>
+            <button className="solid" onClick={() => open("symptoms")}>
+              <Stethoscope size={19} /> Check symptoms{" "}
+              <ArrowUpRight size={18} />
+            </button>
+          </div>
+        </div>
+        <a className="discover" href="#features">
+          Explore features <ChevronDown size={16} />
+        </a>
+      </section>
+      <div className="journey">
+        <Example open={open} />
+        <div className="research">
+          <section id="sources" className="info wrap">
+            <div>
+              <h2>Sources and evidence</h2>
+              <p>
+                See what supports each answer, from local summaries to published
+                reviews.
+              </p>
+              <Globe />
+            </div>
+            <Info items={sources} />
+          </section>
+        </div>
+        <section id="faq" className="info wrap">
+          <div>
+            <ShieldCheck className="shield" size={42} />
+            <h2>Privacy and limits</h2>
+            <p>What to know before you start.</p>
+          </div>
+          <Info items={questions} />
+        </section>
+        <footer className="wrap">
+          <Brand />
+          <span>Educational demo · Fictional data only</span>
+          <button onClick={() => open("report")}>Reports</button>
+          <button onClick={() => open("symptoms")}>Symptoms</button>
+          <button onClick={() => open("chat")}>Ask AI</button>
+          <a href="/clinic/">
+            Clinic workspace <ArrowUpRight size={15} />
+          </a>
+        </footer>
+      </div>
+      {task && (
+        <Suspense
+          fallback={
+            <div className="waiting" role="status">
+              Opening assistant…
+            </div>
+          }
+        >
+          <Assistant
+            kind={task.kind}
+            sample={task.sample}
+            close={() => setTask(null)}
+          />
+        </Suspense>
+      )}
+    </main>
   );
 }

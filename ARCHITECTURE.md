@@ -1,4 +1,8 @@
-# DiagnoSense | From demo to a clinic product
+# DiagnoSense 2.0
+
+The personal assistant is served at / and has a separate index, consent settings, online research and citation checks. See [the current architecture and API](docs/assistant.md).
+
+## Clinic workspace at /clinic/
 
 ## Current local implementation through Phase 6
 

@@ -27,6 +27,12 @@ if __name__ == "__main__":
                     break
                 time.sleep(0.1)
             subprocess.run(
+                ["node", "frontend/assistant-test.cjs", str(sock.getsockname()[1])],
+                cwd=root,
+                check=True,
+                timeout=180,
+            )
+            subprocess.run(
                 ["node", "frontend/clinic-test.cjs", str(sock.getsockname()[1])],
                 cwd=root,
                 check=True,

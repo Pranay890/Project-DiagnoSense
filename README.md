@@ -1,6 +1,14 @@
-# DiagnoSense
+# DiagnoSense 2.0
 
-**A local clinic workspace for exploring lab reports, checking sources and reviewing AI-assisted summaries.**
+**Explore lab reports, symptoms and health questions with inspectable sources.**
+
+![DiagnoSense homepage with the animated chrome heart](docs/screenshots/heart.png)
+
+Open the personal assistant to try a fictional report, describe symptoms or ask a question. Local answers use a dedicated library. Enable **Live sources** to search public health information and PubMed, and **Use Gemini** for generated explanations with linked evidence and a second support check.
+
+See [the personal assistant guide](docs/assistant.md) for the data flow, provider coverage, animation, privacy controls and limitations.
+
+### Separate clinic workspace
 
 A reviewer can trace a measurement to the line it came from, compare it with a previous report and inspect the passage behind a generated explanation. A second person must approve a submitted summary before the application will export it.
 
@@ -37,7 +45,7 @@ py -3.11 -m venv .venv
 .\run-clinic.cmd
 ```
 
-Open [the dashboard](http://127.0.0.1:8000) or [interactive API docs](http://127.0.0.1:8000/docs). The launcher builds the Next.js export if missing, then starts FastAPI on loopback. Stop it with **Ctrl+C**. On later runs, launch `run-clinic.cmd` directly.
+Open [the personal assistant](http://127.0.0.1:8000/), [the clinic workspace](http://127.0.0.1:8000/clinic/) or [interactive API docs](http://127.0.0.1:8000/docs). The launcher builds the Next.js export if missing, then starts FastAPI on loopback. Stop it with **Ctrl+C**. On later runs, launch `run-clinic.cmd` directly.
 
 <details>
 <summary><strong>Enable Gemini for image transcription and cited explanations</strong></summary>
@@ -72,6 +80,8 @@ The original [Streamlit demo](app.py) is still available with `.\.venv\Scripts\p
 </details>
 
 ## Walkthrough
+
+For the new homepage, see [the personal assistant walkthrough](docs/assistant.md). The examples below use the separate clinic workspace at /clinic/.
 
 ### 1. Check a source
 
@@ -112,6 +122,8 @@ Open **Compare**, select both reports and choose **Compare results**. The sample
 [View the mobile queue](docs/screenshots/mobilequeue.png) · [View the report input form](docs/screenshots/report.png)
 
 ## Architecture
+
+For the personal research pipeline, see [the assistant architecture](docs/assistant.md). The diagrams below describe the clinic workspace.
 
 The [Next.js interface](frontend/app) calls [FastAPI](api.py) on the same origin in the built application. The server handles file parsing, retrieval, optional generation and clinic access. Reference material and clinic records follow separate paths.
 
@@ -195,16 +207,16 @@ See [architecture and product notes](ARCHITECTURE.md) for implementation details
 
 | Check | Result | Scope |
 | --- | --- | --- |
-| Python suite | **22 passed** | [Retrieval and citations](test_rag.py), [API validation](test_api.py), [clinic isolation, comparison and review](test_clinic.py) |
+| Python suite | **31 passed** | [Personal assistant](test_assistant.py), [Retrieval and citations](test_rag.py), [API validation](test_api.py), [clinic isolation, comparison and review](test_clinic.py) |
 | Frontend | **Passed** | Clean dependency install, strict TypeScript check and Next.js production build |
-| Browser workflow | **Passed** | Two independent Chrome sessions, reviewer invitation, persistence, comparison, return, resubmission, approval, JSON export, re-login and mobile width |
+| Browser workflow | **Passed** | Motion and pause, PDF correction, follow-ups, citations, emergency response routing, two independent Chrome sessions, reviewer invitation, persistence, comparison, return, resubmission, approval, JSON export, re-login and mobile width |
 | Original retrieval smoke test | **10/10 hits · 5/5 correct no-matches** | Original 15 synthetic prompts |
 
 The automated run uses temporary clinic databases. Browser tests disable Gemini, and the Python suite simulates provider responses for generation and failure cases. Live model availability and image transcription are outside these results.
 
 ### Retrieval benchmark
 
-The [development set](evaluate.py) has 64 supported prompts across 16 targets and 36 unsupported prompts. All four strategies run against the same bundled corpus.
+The clinic [development set](evaluate.py) has 64 supported prompts across 16 targets and 36 unsupported prompts. All four strategies run against the same bundled corpus.
 
 | Search strategy | Hit@3 | MRR@3 | Correct no-match |
 | --- | ---: | ---: | ---: |
@@ -235,7 +247,8 @@ To regenerate the screenshots, set `CLINIC_SCREENSHOTS` to an empty local direct
 
 | Mode | What leaves the application or persists |
 | --- | --- |
-| Guest | Analyses and bookmarks stay in tab memory until reload. Activity charts use simulated dates and counts. |
+| Personal assistant | No clinic records. A fixed vocabulary limits public searches to predefined topic names. Gemini is a separate opt-in. See [data handling](docs/assistant.md). |
+| Clinic guest | Analyses and bookmarks stay in tab memory until reload. Activity charts use simulated dates and counts. |
 | Signed in | Clinic members share saved cases. Bookmarks belong to individual accounts. SQLite stores account data, case codes, extracted lines, results, citations, summaries and review events. |
 | Local search | After model setup, retrieval runs locally. The application does not add uploads to the reference index or save original files as case attachments. |
 | Gemini opt-in | Google receives submitted text and matched passages for generation. For image input, Google receives the image for transcription before retrieval. API usage may incur charges. |
@@ -244,5 +257,7 @@ To regenerate the screenshots, set `CLINIC_SCREENSHOTS` to an empty local direct
 The default database is `.clinic/clinic.db`. `CLINIC_DB` can override its path. Sessions expire after eight hours. Passwords use salted scrypt verifiers. The shared reference library is visible to guests and all clinics. Keep credentials, databases, backups, exports and private documents outside version control. The service is intended for local demonstrations only.
 
 ## License
+
+The decorative heart derives from [Mint’s CC0 anatomical heart](https://mint.gg/free-3d-models/anatomical-human-heart). The Fontsource packages include the font licenses.
 
 [MIT](LICENSE) · [Pranay Patil](https://github.com/Pranay890)

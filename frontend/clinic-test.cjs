@@ -22,7 +22,7 @@ async function create(b, name, code) {
   p.on("response", (r) => {
     if (r.status() >= 400) errors.push(r.url() + " " + r.status());
   });
-  await p.goto(url);
+  await p.goto(url + "/clinic/");
   await p.locator(".row").first().waitFor({ timeout: 45000 });
   if (!code) await shot(p, "dashboard");
   await btn(p, "Sign in").click();
