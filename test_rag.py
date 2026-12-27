@@ -76,29 +76,3 @@ class TestRAG(TestCase):
             with self.assertRaises(ValueError):
                 analyze(self.store, value, "report")
 
-    def test_streamlit_local(self):
-        from streamlit.testing.v1 import AppTest
-        app = AppTest.from_file(str(indexer.ROOT / "app.py"), default_timeout=90).run()
-        app.text_area[0].input("headache")
-        app.button[0].click().run()
-        self.assertFalse(app.exception or app.error)
-        self.assertTrue(any("handbook" in item.value for item in app.text))
-        app.radio[0].set_value("Report").run()
-        app.text_area[0].input("TSH")
-        app.button[0].click().run()
-        self.assertFalse(app.exception or app.error)
-        self.assertTrue(any("MedlinePlus" in item.value for item in app.text))
-
-    def test_streamlit_cloud(self):
-        from streamlit.testing.v1 import AppTest
-        with mock.patch.dict("os.environ", {"GOOGLE_API_KEY": "stub"}), mock.patch("backend.generate") as writer:
-            writer.side_effect = lambda payload: json.dumps({"notes": [{
-                "source_id": 1, "quote": payload["sources"][0]["text"],
-                "explanation": "Test explanation"}]})
-            app = AppTest.from_file(str(indexer.ROOT / "app.py"), default_timeout=90).run()
-            app.checkbox[0].check().run()
-            app.text_area[0].input("headache")
-            app.button[0].click().run()
-            self.assertFalse(app.exception or app.error)
-            writer.assert_called_once()
-            self.assertTrue(any("Test explanation [1]" in item.value for item in app.text))

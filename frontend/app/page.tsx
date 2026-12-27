@@ -93,7 +93,7 @@ const questions = [
   ],
   [
     "Where does my information go?",
-    "The personal assistant processes files on this computer and does not save them in the clinic database. Live search sends predefined medical topics to external research providers. Enabling Gemini sends your submitted text, included context and evidence to Google. Image transcription sends the image too. Provider retention terms apply.",
+    "The personal assistant processes files in memory and does not save them to a database. Live search sends predefined medical topics to external research providers. Enabling Gemini sends your submitted text, included context and evidence to Google. Image transcription sends the image too. Provider retention terms apply.",
   ],
   [
     "What happens if there isn’t enough evidence?",
@@ -474,8 +474,15 @@ export default function Home() {
               </a>
             )}
           </nav>
-          <a className="login" title="Clinic account" href="/clinic/#account">
-            Sign in <ArrowUpRight size={17} />
+          <a
+            className="login"
+            href="#faq"
+            onClick={(e) => {
+              e.preventDefault();
+              open("chat");
+            }}
+          >
+            Ask AI <ArrowUpRight size={17} />
           </a>
           <button
             className="burger"
@@ -563,9 +570,7 @@ export default function Home() {
           <button onClick={() => open("report")}>Reports</button>
           <button onClick={() => open("symptoms")}>Symptoms</button>
           <button onClick={() => open("chat")}>Ask AI</button>
-          <a href="/clinic/">
-            Clinic workspace <ArrowUpRight size={15} />
-          </a>
+          <a href="#sources">Sources</a>
         </footer>
       </div>
       {task && (

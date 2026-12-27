@@ -76,7 +76,7 @@ def write_notes(hits, text, kind, writer):
     try:
         raw = writer({"kind": kind, "case": text, "sources": evidence})
     except Exception:
-        # Provider errors can include the input. Never echo them into Streamlit.
+        # Provider errors can include the input. Never echo them into the response.
         return Result("provider_error", hits, [])
     try:
         notes = Draft.model_validate_json(raw).notes

@@ -105,11 +105,9 @@ const errors = [];
     await button("Close assistant").click();
     await p.locator("#sources summary").first().click();
     await p.locator("#sources a").first().waitFor();
-    await p.locator(".login").click();
-    await p.locator("input[name=login]").waitFor();
     assert.deepEqual(errors, []);
     console.log(
-      "Phone, reduced motion, abstention, evidence details and clinic login passed",
+      "Phone, reduced motion, abstention and evidence details passed",
     );
   } finally {
     await browser.close();

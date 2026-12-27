@@ -1,11 +1,10 @@
-"""Run the production UI against a fresh temporary database. Requires Chrome and playwright-core."""
+"""Run the production UI tests against the local server. Requires Chrome and playwright-core."""
 
 import os
 import socket
 import subprocess
 import time
 from pathlib import Path
-from tempfile import TemporaryDirectory
 from threading import Thread
 
 import uvicorn
@@ -14,8 +13,7 @@ if __name__ == "__main__":
     root = Path(__file__).parent
     if not (root / "frontend/out/index.html").exists():
         raise RuntimeError("Run npm run build in frontend first")
-    with TemporaryDirectory() as folder, socket.socket() as sock:
-        os.environ["CLINIC_DB"] = str(Path(folder) / "fixture.db")
+    with socket.socket() as sock:
         os.environ["GOOGLE_API_KEY"] = ""
         sock.bind(("127.0.0.1", 0))
         server = uvicorn.Server(uvicorn.Config("api:app", log_level="warning"))
@@ -31,12 +29,6 @@ if __name__ == "__main__":
                 cwd=root,
                 check=True,
                 timeout=180,
-            )
-            subprocess.run(
-                ["node", "frontend/clinic-test.cjs", str(sock.getsockname()[1])],
-                cwd=root,
-                check=True,
-                timeout=170,
             )
         finally:
             server.should_exit = True

@@ -1,71 +1,63 @@
-# DiagnoSense 2.0
+# DiagnoSense
 
 **Explore lab reports, symptoms and health questions with inspectable sources.**
 
 ![DiagnoSense homepage with the animated chrome heart](docs/screenshots/heart.png)
 
-Open the personal assistant to try a fictional report, describe symptoms or ask a question. Local answers use a dedicated library. Enable **Live sources** to search public health information and PubMed, and **Use Gemini** for generated explanations with linked evidence and a second support check.
+Open the personal assistant to try a fictional report, describe symptoms or ask a question. Local answers use a curated MedlinePlus summary library. Enable **Live sources** to search public health guidance and PubMed, and **Use Gemini** for generated explanations with linked citations and a second entailment check.
 
-See [the personal assistant guide](docs/assistant.md) for the data flow, provider coverage, animation, privacy controls and limitations.
-
-### Separate clinic workspace
-
-A reviewer can trace a measurement to the line it came from, compare it with a previous report and inspect the passage behind a generated explanation. A second person must approve a submitted summary before the application will export it.
-
-[Quick start](#quick-start) · [Walkthrough](#walkthrough) · [Architecture](#architecture) · [Evaluation](#evaluation) · [Data handling](#data-handling)
-
-![DiagnoSense dashboard showing the guest workspace, report and symptom actions, sample activity and reference library](docs/screenshots/dashboard.png)
+See [the assistant guide](docs/assistant.md) for the data flow, provider coverage, animation details, privacy controls and limitations.
 
 > [!IMPORTANT]
-> **Use synthetic data only.** This educational project has no clinical validation. It cannot diagnose conditions, assess emergencies or recommend treatment. Its local SQLite database is unencrypted.
+> **Use synthetic data only.** This educational project has no clinical validation. It cannot diagnose conditions, assess emergencies or recommend treatment.
 
 ## What you can do
 
-| Workflow | What the application does |
+| Workflow | What DiagnoSense does |
 | --- | --- |
-| Review reports | Accepts pasted text, selectable-text PDFs, and JPEG or PNG images. Extracts labelled results, units, printed ranges and source lines for nine lab measurements. |
-| Explore symptoms | Searches a shared reference library from a plain-language description. Users can restrict results to linked MedlinePlus summaries. |
-| Inspect evidence | Shows up to four matching passages. Optional Gemini drafts include numbered citations and supporting quotations. Each quote must appear in the cited passage. |
-| Compare reports | Orders two reports for the same case by collection date. Calculates differences only for unambiguous numeric pairs with matching units. |
-| Organize clinic work | Supports clinic accounts, owner invitations, staff and reviewer roles, shared history, personal bookmarks, filters and workspace search with **Ctrl/Cmd + K**. |
-| Approve a summary | Records submissions, requests for changes, revisions and independent approval. Approved JSON exports include the reviewed text, source snapshots and event history. |
+| Analyze reports | Accepts pasted text, selectable-text PDFs (up to 20 pages), and JPEG or PNG images (with Gemini enabled). Extracts labelled values, units, printed ranges and arithmetic range comparisons for nine common lab tests. |
+| Explore symptoms | Lets you describe symptoms, duration and severity, flags urgent phrases for immediate emergency guidance, and retrieves supporting sources. |
+| Ask AI with context | Keeps recent session turns (up to four) in browser memory so follow-up questions work naturally. Toggle context off or start over at any time. |
+| Live evidence search | Optionally queries predefined medical topic names across MedlinePlus, PubMed, WHO, NHS and Cleveland Clinic. Private text and identifiers never leave in search URLs. |
+| Verify every claim | Optional Gemini drafts require numbered citations and verbatim quotes of at least 24 characters, followed by a second model pass checking entailment and source conflicts. |
+
+## Screenshots
+
+![DiagnoSense feature preview stage](docs/screenshots/features.png)
+
+![DiagnoSense assistant showing cited evidence](docs/screenshots/assistant.png)
 
 ## Quick start
 
-Tested on Windows with Python 3.11, Node.js 24, npm 11 and Git. Chrome is required for the automated browser test. Local search works without a Gemini key. The first run needs network access for dependencies and MiniLM weights.
-
-From PowerShell, run the following commands in a new checkout.
+Tested on Windows with Python 3.11, Node.js 24, npm 11 and Git. Chrome is required for the automated browser test. Local search works without a Gemini API key.
 
 ```powershell
-git clone https://github.com/Pranay890/GenAI-Powered-Multimodal-Healthcare-Assistant-with-RAG.git DiagnoSense
+git clone https://github.com/Pranay890/Project-DiagnoSense.git DiagnoSense
 Set-Location DiagnoSense
 py -3.11 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe -m rag.indexer
-.\run-clinic.cmd
+.\run.cmd
 ```
 
-Open [the personal assistant](http://127.0.0.1:8000/), [the clinic workspace](http://127.0.0.1:8000/clinic/) or [interactive API docs](http://127.0.0.1:8000/docs). The launcher builds the Next.js export if missing, then starts FastAPI on loopback. Stop it with **Ctrl+C**. On later runs, launch `run-clinic.cmd` directly.
+Open [DiagnoSense](http://127.0.0.1:8000/) or [interactive API docs](http://127.0.0.1:8000/docs). The launcher builds the Next.js export if missing, then starts FastAPI on loopback. Stop it with **Ctrl+C**.
 
 <details>
 <summary><strong>Enable Gemini for image transcription and cited explanations</strong></summary>
 
-Copy the blank template once. Preserve any existing configuration.
+Copy the blank template once:
 
 ```powershell
 if (-not (Test-Path -LiteralPath .env)) { Copy-Item .env.example .env }
 ```
 
-Edit `.env` locally. Set `GOOGLE_API_KEY` and optionally `GEMINI_MODEL`. Run `.\.venv\Scripts\python.exe check_models.py` to list models available to your account. Restart the service and choose **Use Gemini for cited explanations** in the form. Provider requests may consume API quota.
-
-The server reads the key. Keep it out of frontend configuration, screenshots, issues and commits. Review [data handling](#data-handling) before enabling cloud processing.
+Edit `.env` locally to set `GOOGLE_API_KEY` and optionally `GEMINI_MODEL`. Run `.\.venv\Scripts\python.exe check_models.py` to list models available to your account. Restart the server and turn on **Use Gemini** inside the assistant.
 
 </details>
 
 <details>
 <summary><strong>Run the frontend in development mode</strong></summary>
 
-Keep FastAPI running on port 8000. In a second PowerShell window, start the Next.js development server from the repository root.
+Keep FastAPI running on port 8000. In a second PowerShell window:
 
 ```powershell
 Set-Location frontend
@@ -73,191 +65,33 @@ npm ci
 npm run dev
 ```
 
-Use [127.0.0.1:3000](http://127.0.0.1:3000) consistently for local development. Run `npm run check` and `npm run build` after frontend changes to update the static site on port 8000. Restart FastAPI after Python changes.
-
-The original [Streamlit demo](app.py) is still available with `.\.venv\Scripts\python.exe -m streamlit run app.py --server.address 127.0.0.1`. The clinic account, comparison and approval features use the Next.js workspace.
+Open [http://127.0.0.1:3000](http://127.0.0.1:3000). After editing the frontend, run `npm run build` and `npm run check` to update the static export served by FastAPI.
 
 </details>
 
-## Walkthrough
+<details>
+<summary><strong>Deploy the frontend on Vercel</strong></summary>
 
-For the new homepage, see [the personal assistant walkthrough](docs/assistant.md). The examples below use the separate clinic workspace at /clinic/.
+Import this repository into Vercel and set **Root Directory** to `frontend`. Vercel automatically runs `npm run build` (`next build --webpack`) and serves the static export (`output: 'export'`).
 
-### 1. Check a source
+Because Vercel does not run the Python FastAPI + FAISS + SentenceTransformer backend (`api.py`), deploy the backend separately (e.g., Render, Railway, Fly.io or Hugging Face Spaces), set `NEXT_PUBLIC_API_URL` in Vercel's Environment Variables to that backend URL, and add your Vercel domain to `CORS` and `TrustedHostMiddleware` in `api.py`.
 
-Open **Report analysis** and load **Baseline measurements**. Choose **Search references**. Expand a test name to check the source line. Open a matched passage to inspect or bookmark it. Try an unrelated request such as `reset my password` in **Symptom review** to see the no-match behavior.
-
-![Report results showing extracted values, units, printed ranges and the local references used for a fictional case](docs/screenshots/evidence.png)
-
-The parser recognizes hemoglobin, HbA1c, TSH, WBC, RBC, platelets, hematocrit, fasting glucose and glucose. It works best with one labelled measurement per line. Complex tables, scanned PDFs and OCR errors can cause missing or incorrect results.
-
-| Input | Supported limits |
-| --- | --- |
-| Text | Up to 24,000 report characters or 2,250 symptom characters |
-| PDF | Up to 5 MiB, 1–20 readable pages, no encryption or blank pages |
-| JPEG or PNG | Up to 5 MiB and 12 megapixels, with Gemini enabled |
-
-### 2. Compare two visits
-
-Choose **Sign in → Create clinic**. Set a username and a password of at least 12 characters. There are no default accounts. Guest work is temporary, so create the following two reports after signing in.
-
-| Sample | Case code | Collection date |
-| --- | --- | --- |
-| Baseline measurements | `CASE-12` | 2026-01-02 |
-| Follow-up measurements | `CASE-12` | 2026-02-02 |
-
-Open **Compare**, select both reports and choose **Compare results**. The sample HbA1c values move from 5.7% to 5.9%, a difference of **0.2 percentage points**. The application skips arithmetic for repeated tests, missing units, unequal units and qualified values such as `<0.1`. It does not convert units or interpret the change.
-
-![Comparison of two dated sample reports for CASE-12 with TSH and HbA1c values shown in chronological order](docs/screenshots/compare.png)
-
-### 3. Test independent review
-
-1. In **Account**, the owner creates a single-use reviewer invitation. It expires after 24 hours.
-2. In a separate browser profile or private window, select **Sign in → Join clinic** and register the reviewer using the invitation.
-3. As the author, open **History**, select a report with supporting sources, write a summary and choose **Submit for review**.
-4. As the reviewer, open **Review queue**. Check the measurements and evidence. Enter a decision note and approve the summary or return it for edits. Use **Refresh** to retrieve another member’s changes.
-
-![Clinic review queue showing the approved sample report after revision](docs/screenshots/queue.png)
-
-[View the mobile queue](docs/screenshots/mobilequeue.png) · [View the report input form](docs/screenshots/report.png)
+</details>
 
 ## Architecture
 
-For the personal research pipeline, see [the assistant architecture](docs/assistant.md). The diagrams below describe the clinic workspace.
+- **Frontend (`frontend/`):** Next.js static export (`output: 'export'`), React 19, TypeScript, Lenis smooth scroll, Lucide icons, self-hosted Barlow Condensed and Inter fonts, and a custom WebGL heart shader (`Heart.tsx` + `heart.bin` + `heart.webp` fallback).
+- **Backend (`api.py`, `assistant_api.py`, `research.py`):** FastAPI server handling safety guardrails, PDF/image text extraction, lab measurement parsing (`labs.py`), local hybrid RAG retrieval (`rag/`), allowlisted live source search, and two-pass Gemini citation verification.
+- See [ARCHITECTURE.md](ARCHITECTURE.md) and [docs/assistant.md](docs/assistant.md) for full details.
 
-The [Next.js interface](frontend/app) calls [FastAPI](api.py) on the same origin in the built application. The server handles file parsing, retrieval, optional generation and clinic access. Reference material and clinic records follow separate paths.
-
-```mermaid
-flowchart TB
-    UI["Next.js clinic workspace"] <--> API["FastAPI"]
-    API --> Cases["Report and symptom intake"]
-    API --> Auth["Clinic membership and review"]
-    API --> Search["Reference search"]
-    Cases --> PDF["Text and PDF parsing"]
-    Cases -.->|Opt-in| OCR["Gemini transcription"]
-    PDF --> Labs["Lab measurements"]
-    OCR --> Labs
-    Auth <--> DB[("SQLite · clinic records")]
-    Search <--> Index[("Shared reference index")]
-    classDef local fill:#e4f6f3,stroke:#088479,color:#143d42
-    classDef cloud fill:#eeeafe,stroke:#7052b2,color:#402c72
-    class UI,API,DB,Index local
-    class OCR cloud
-```
-
-### Retrieval and generation
-
-```mermaid
-flowchart TB
-    Query["Report or symptom text"] --> Normalize["Expand aliases and split windows"]
-    Corpus["Shared documents"] --> Passages["Passages with source labels"]
-    Normalize --> Dense["MiniLM and FAISS"]
-    Normalize --> Lexical["BM25 term matching"]
-    Passages --> Dense
-    Passages --> Lexical
-    Dense --> Rank["Filter and rerank up to four matches"]
-    Lexical --> Rank
-    Rank -->|No match| Stop["Skip generation"]
-    Rank -->|Local search| Evidence["Show excerpts"]
-    Rank -->|Cloud enabled| Gemini["Gemini structured draft"]
-    Gemini --> Check{"Valid IDs and quotes?"}
-    Check -->|No| Evidence
-    Check -->|Yes| Notes["Show cited notes and excerpts"]
-    classDef local fill:#e4f6f3,stroke:#088479,color:#143d42
-    classDef cloud fill:#eeeafe,stroke:#7052b2,color:#402c72
-    class Rank,Evidence,Notes local
-    class Gemini cloud
-```
-
-1. **Index.** [The indexer](rag/indexer.py) builds 16 passages from four [linked lab summaries](Data/lab_notes.json) and 12 selected entries in the [sample handbook](Data/medical_guidelines.pdf). It normalizes 384-dimensional MiniLM embeddings, caches vectors and source metadata locally, and rebuilds the FAISS inner-product index when needed.
-2. **Retrieve.** [The retriever](rag/retrieve.py) normalizes aliases, splits long queries into overlapping 64-word windows and scores candidates using cosine similarity and BM25. It can limit matches to linked summaries, penalizes redundant passages and returns up to four distinct matches.
-3. **Generate or abstain.** [The backend](backend.py) skips draft generation when retrieval finds no matches. With cloud mode enabled, Gemini receives the input and selected excerpts. Malformed responses, unsupported citation IDs, quote mismatches and provider failures leave the local evidence available.
-4. **Verify.** A matching quote proves only that the text exists in the retrieved passage. The reviewer must still check whether it supports the explanation. MedlinePlus passages are local paraphrases with links to the originals.
-
-To extend the shared library, put reviewed, non-patient, text-based PDFs in `Data/references/`. The indexer records filenames and page numbers, splits additional PDFs into 90-word windows with 15 words of overlap, and fingerprints the input files. Run `python -m rag.indexer` inside the virtual environment to force a rebuild. The bundled CSV examples do not drive the answers.
-
-### Review lifecycle
-
-```mermaid
-flowchart LR
-    Draft -->|Submit| Pending["In review"]
-    Pending -->|Return| Edits["Needs edits"]
-    Edits -->|Resubmit| Pending
-    Pending -->|Approve| Approved
-    Approved --> Export["JSON export"]
-    classDef done fill:#e4f6f3,stroke:#088479,color:#143d42
-    class Approved,Export done
-```
-
-[Clinic rules](clinic.py) check membership, authorship, role and record version on the server. Staff can submit their own work. Owners and reviewers can decide on someone else’s submission. The service rejects stale decisions, self-approval and attempts to export unapproved records.
-
-| Module | Responsibility |
-| --- | --- |
-| [`api.py`](api.py) | Request validation, upload routing, analysis and serving the static frontend |
-| [`clinic.py`](clinic.py) | Sessions, invitations, clinic-scoped history, bookmarks, review events and export |
-| [`labs.py`](labs.py) | Deterministic extraction and decimal arithmetic for comparable measurements |
-| [`utils/`](utils/) | Text extraction from [PDFs](utils/pdf_utils.py) and [images](utils/ocr.py) |
-| [`evaluate.py`](evaluate.py) | Reproducible comparison of four retrieval strategies |
-
-See [architecture and product notes](ARCHITECTURE.md) for implementation details, historical context and proposed future work.
-
-## Evaluation
-
-### Verification results
-
-| Check | Result | Scope |
-| --- | --- | --- |
-| Python suite | **31 passed** | [Personal assistant](test_assistant.py), [Retrieval and citations](test_rag.py), [API validation](test_api.py), [clinic isolation, comparison and review](test_clinic.py) |
-| Frontend | **Passed** | Clean dependency install, strict TypeScript check and Next.js production build |
-| Browser workflow | **Passed** | Motion and pause, PDF correction, follow-ups, citations, emergency response routing, two independent Chrome sessions, reviewer invitation, persistence, comparison, return, resubmission, approval, JSON export, re-login and mobile width |
-| Original retrieval smoke test | **10/10 hits · 5/5 correct no-matches** | Original 15 synthetic prompts |
-
-The automated run uses temporary clinic databases. Browser tests disable Gemini, and the Python suite simulates provider responses for generation and failure cases. Live model availability and image transcription are outside these results.
-
-### Retrieval benchmark
-
-The clinic [development set](evaluate.py) has 64 supported prompts across 16 targets and 36 unsupported prompts. All four strategies run against the same bundled corpus.
-
-| Search strategy | Hit@3 | MRR@3 | Correct no-match |
-| --- | ---: | ---: | ---: |
-| Previous search | 59/64 | 0.922 | 36/36 |
-| BM25 with aliases | 64/64 | 0.961 | 36/36 |
-| Dense with aliases | 53/64 | 0.820 | 36/36 |
-| **Hybrid with reranking** | **64/64** | **1.000** | **36/36** |
-
-**Hit@3** counts prompts whose expected label appears in a source title or passage among the top three. **MRR@3** averages the reciprocal of the first matching rank, with zero for misses. **Correct no-match** counts unsupported requests that returned no passages.
-
-The examples informed tuning. The scores describe this small development set and do not establish generalization, clinical accuracy or the quality of generated explanations.
-
-### Reproduce the checks
-
-Run from the repository root after setup. The browser test uses installed Chrome and `playwright-core`. It opens a temporary server and disables the Gemini key for that process.
+## Verification
 
 ```powershell
-.\.venv\Scripts\python.exe -m unittest -v
-.\.venv\Scripts\python.exe evaluate.py
-npm --prefix frontend run check
-npm --prefix frontend run build
+.\.venv\Scripts\python.exe -m unittest test_rag.py test_assistant.py -v
+Set-Location frontend; npm run build; npm run check; Set-Location ..
 .\.venv\Scripts\python.exe browser_test.py
 ```
 
-To regenerate the screenshots, set `CLINIC_SCREENSHOTS` to an empty local directory before running [the browser test](frontend/clinic-test.cjs). Review each image before publishing it.
-
-## Data handling
-
-| Mode | What leaves the application or persists |
-| --- | --- |
-| Personal assistant | No clinic records. A fixed vocabulary limits public searches to predefined topic names. Gemini is a separate opt-in. See [data handling](docs/assistant.md). |
-| Clinic guest | Analyses and bookmarks stay in tab memory until reload. Activity charts use simulated dates and counts. |
-| Signed in | Clinic members share saved cases. Bookmarks belong to individual accounts. SQLite stores account data, case codes, extracted lines, results, citations, summaries and review events. |
-| Local search | After model setup, retrieval runs locally. The application does not add uploads to the reference index or save original files as case attachments. |
-| Gemini opt-in | Google receives submitted text and matched passages for generation. For image input, Google receives the image for transcription before retrieval. API usage may incur charges. |
-| Approved export | A downloaded JSON file contains the approved summary, record and review history. Keep exports private. |
-
-The default database is `.clinic/clinic.db`. `CLINIC_DB` can override its path. Sessions expire after eight hours. Passwords use salted scrypt verifiers. The shared reference library is visible to guests and all clinics. Keep credentials, databases, backups, exports and private documents outside version control. The service is intended for local demonstrations only.
-
 ## License
 
-The decorative heart derives from [Mint’s CC0 anatomical heart](https://mint.gg/free-3d-models/anatomical-human-heart). The Fontsource packages include the font licenses.
-
-[MIT](LICENSE) · [Pranay Patil](https://github.com/Pranay890)
+MIT License — see [LICENSE](LICENSE).

@@ -2,7 +2,7 @@
 setlocal
 cd /d "%~dp0"
 if not exist ".venv\Scripts\python.exe" (
-  echo Follow the environment setup in Readme.md first.
+  echo Follow the environment setup in README.md first.
   pause
   exit /b 1
 )
@@ -19,6 +19,6 @@ echo Open http://127.0.0.1:8000 after startup. Press Ctrl+C to stop.
 if errorlevel 1 goto failed
 exit /b 0
 :failed
-echo See the error above. If port 8000 is already in use, check whether the clinic is running.
+echo See the error above. If port 8000 is already in use, check whether DiagnoSense is already running.
 pause
 exit /b 1
