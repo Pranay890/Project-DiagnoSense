@@ -1,0 +1,13 @@
+.git
+.venv
+__pycache__
+*.pyc
+.env
+.env.*
+.rag-cache
+frontend
+docs
+*.md
+test_*.py
+browser_test.py
+run.cmd
